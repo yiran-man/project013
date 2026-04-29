@@ -18,6 +18,11 @@ const config = {
     }
 };
 
+// 世界配置
+const WORLD_WIDTH = 5000;
+const WORLD_HEIGHT = 600;
+const GROUND_Y = 550;
+
 // 玩家状态枚举
 const PlayerState = {
     IDLE: 'idle',
@@ -57,14 +62,35 @@ function preload() {
 }
 
 function create() {
+    // 设置世界边界
+    this.physics.world.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    
     // 创建背景
-    createBackground();
+    createBackground(this);
     
     // 创建地面
     platforms = this.physics.add.staticGroup();
-    platforms.create(400, 580, '').setScale(20, 1).refreshBody();
-    platforms.create(200, 450, '').setScale(4, 1).refreshBody();
-    platforms.create(600, 380, '').setScale(5, 1).refreshBody();
+    
+    // 主地面（整个世界长度）
+    platforms.create(WORLD_WIDTH / 2, GROUND_Y + 30, '').setScale(WORLD_WIDTH / 32, 1).refreshBody();
+    
+    // 随机平台
+    const platformPositions = [
+        { x: 400, y: 420, width: 4 },
+        { x: 800, y: 380, width: 5 },
+        { x: 1300, y: 400, width: 4 },
+        { x: 1800, y: 350, width: 6 },
+        { x: 2300, y: 420, width: 4 },
+        { x: 2800, y: 380, width: 5 },
+        { x: 3300, y: 400, width: 4 },
+        { x: 3800, y: 350, width: 6 },
+        { x: 4300, y: 420, width: 4 },
+        { x: 4700, y: 380, width: 5 }
+    ];
+    
+    platformPositions.forEach(pos => {
+        platforms.create(pos.x, pos.y, '').setScale(pos.width, 1).refreshBody();
+    });
     
     // 隐藏平台的矩形显示
     platforms.getChildren().forEach(platform => {
@@ -72,20 +98,25 @@ function create() {
     });
     
     // 创建地面视觉效果
-    createGroundVisual();
+    createGroundVisual(this);
     
     // 创建玩家
     createPlayer(this);
     
+    // 设置摄像机跟随玩家
+    this.cameras.main.startFollow(player);
+    this.cameras.main.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    this.cameras.main.setFollowOffset(-200, 0); // 让玩家稍微偏左，前方有更多视野
+    
     // 创建子弹组
     bullets = this.physics.add.group({
-        maxSize: 20,
+        maxSize: 30,
         runChildUpdate: true
     });
     
     // 创建敌人组
     enemies = this.physics.add.group({
-        maxSize: 5,
+        maxSize: 8,
         runChildUpdate: true
     });
     
@@ -127,25 +158,28 @@ function create() {
     
     // 敌人生成定时器
     this.time.addEvent({
-        delay: 2000,
+        delay: 2500,
         callback: spawnEnemy,
         callbackScope: this,
         loop: true
     });
+    
+    // 立即生成第一个敌人
+    spawnEnemy();
 }
 
-function createBackground() {
-    // 简单的背景渐变效果
-    const background = game.scene.scenes[0].add.graphics();
+function createBackground(scene) {
+    // 创建背景渐变（固定视口大小，随摄像机移动）
+    const background = scene.add.graphics();
     background.fillGradientStyle(0x1a1a2e, 0x16213e, 0x0f3460, 0x0f3460);
-    background.fillRect(0, 0, 800, 600);
+    background.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
     
-    // 添加一些建筑轮廓（远景）
-    const buildingGraphics = game.scene.scenes[0].add.graphics();
+    // 添加远景建筑（以500像素为间隔重复）
+    const buildingGraphics = scene.add.graphics();
     buildingGraphics.fillStyle(0x0f0f1a, 1);
     
-    // 远景建筑
-    const buildings = [
+    // 远景建筑模板
+    const farBuildings = [
         { x: 0, y: 400, width: 120, height: 200 },
         { x: 150, y: 350, width: 100, height: 250 },
         { x: 300, y: 380, width: 150, height: 220 },
@@ -154,12 +188,15 @@ function createBackground() {
         { x: 750, y: 390, width: 100, height: 210 }
     ];
     
-    buildings.forEach(b => {
-        buildingGraphics.fillRect(b.x, b.y, b.width, b.height);
-    });
+    // 重复绘制远景建筑
+    for (let offsetX = 0; offsetX < WORLD_WIDTH; offsetX += 900) {
+        farBuildings.forEach(b => {
+            buildingGraphics.fillRect(offsetX + b.x, b.y, b.width, b.height);
+        });
+    }
     
     // 中景建筑
-    const midGraphics = game.scene.scenes[0].add.graphics();
+    const midGraphics = scene.add.graphics();
     midGraphics.fillStyle(0x151525, 1);
     
     const midBuildings = [
@@ -171,40 +208,59 @@ function createBackground() {
         { x: 750, y: 440, width: 100, height: 160 }
     ];
     
-    midBuildings.forEach(b => {
-        midGraphics.fillRect(b.x, b.y, b.width, b.height);
-    });
+    // 重复绘制中景建筑
+    for (let offsetX = 0; offsetX < WORLD_WIDTH; offsetX += 1000) {
+        midBuildings.forEach(b => {
+            midGraphics.fillRect(offsetX + b.x, b.y, b.width, b.height);
+        });
+    }
 }
 
-function createGroundVisual() {
-    const scene = game.scene.scenes[0];
+function createGroundVisual(scene) {
     const groundGraphics = scene.add.graphics();
     
-    // 主地面
+    // 主地面（整个世界长度）
     groundGraphics.fillStyle(0x4a4a4a, 1);
-    groundGraphics.fillRect(0, 550, 800, 50);
+    groundGraphics.fillRect(0, GROUND_Y, WORLD_WIDTH, 50);
     
     // 地面纹理细节
     groundGraphics.fillStyle(0x3a3a3a, 1);
-    for (let i = 0; i < 800; i += 40) {
+    for (let i = 0; i < WORLD_WIDTH; i += 40) {
         if (Math.random() > 0.3) {
-            groundGraphics.fillRect(i, 550, 20, 5);
+            groundGraphics.fillRect(i, GROUND_Y, 20, 5);
         }
         if (Math.random() > 0.5) {
-            groundGraphics.fillRect(i + 10, 560, 15, 3);
+            groundGraphics.fillRect(i + 10, GROUND_Y + 10, 15, 3);
         }
     }
     
     // 平台视觉
-    groundGraphics.fillStyle(0x5a5a5a, 1);
-    groundGraphics.fillRect(120, 420, 160, 30);
-    groundGraphics.fillRect(480, 350, 240, 30);
+    const platformPositions = [
+        { x: 400, y: 420, width: 4 },
+        { x: 800, y: 380, width: 5 },
+        { x: 1300, y: 400, width: 4 },
+        { x: 1800, y: 350, width: 6 },
+        { x: 2300, y: 420, width: 4 },
+        { x: 2800, y: 380, width: 5 },
+        { x: 3300, y: 400, width: 4 },
+        { x: 3800, y: 350, width: 6 },
+        { x: 4300, y: 420, width: 4 },
+        { x: 4700, y: 380, width: 5 }
+    ];
     
-    // 平台边缘高光
+    groundGraphics.fillStyle(0x5a5a5a, 1);
     groundGraphics.lineStyle(2, 0x7a7a7a, 1);
-    groundGraphics.strokeRect(0, 550, 800, 2);
-    groundGraphics.strokeRect(120, 420, 160, 2);
-    groundGraphics.strokeRect(480, 350, 240, 2);
+    
+    platformPositions.forEach(pos => {
+        const platX = pos.x - (pos.width * 32); // 左边缘
+        const platWidth = pos.width * 64;
+        groundGraphics.fillRect(platX, pos.y, platWidth, 30);
+        groundGraphics.strokeRect(platX, pos.y, platWidth, 2);
+    });
+    
+    // 地面边缘高光
+    groundGraphics.lineStyle(2, 0x7a7a7a, 1);
+    groundGraphics.strokeRect(0, GROUND_Y, WORLD_WIDTH, 2);
 }
 
 function createPlayer(scene) {
@@ -647,16 +703,23 @@ function createMuzzleFlash(x, y) {
 }
 
 function spawnEnemy() {
-    if (gameOver) return;
+    if (gameOver || !game || !game.scene || !game.scene.scenes || game.scene.scenes.length === 0) return;
     
     const scene = game.scene.scenes[0];
+    if (!scene.cameras || !scene.cameras.main) return;
+    
+    const camera = scene.cameras.main;
     
     // 检查敌人数量
-    if (enemies.getLength() >= 5) return;
+    const activeEnemies = enemies.getChildren().filter(e => e.active).length;
+    if (activeEnemies >= 6) return;
     
-    // 生成位置（屏幕右侧）
-    const spawnX = 850;
-    const spawnY = 500; // 地面高度
+    // 生成位置（摄像机视野右侧外）
+    const spawnX = camera.scrollX + 900;
+    const spawnY = GROUND_Y - 25; // 地面高度
+    
+    // 检查生成位置是否在世界边界内
+    if (spawnX < 0 || spawnX > WORLD_WIDTH - 100) return;
     
     // 创建敌人
     let enemy = enemies.getFirstDead();
@@ -667,7 +730,7 @@ function spawnEnemy() {
         
         // 敌人属性
         enemy.body.setSize(28, 44);
-        enemy.body.setCollideWorldBounds(false);
+        enemy.body.setCollideWorldBounds(true);
         enemy.maxHealth = 2;
         enemy.health = enemy.maxHealth;
         enemy.facing = -1; // 默认向左
@@ -687,8 +750,11 @@ function spawnEnemy() {
         enemy.setActive(true);
         enemy.setVisible(true);
         enemy.health = enemy.maxHealth;
+        enemy.patrolDirection = -1;
+        enemy.facing = -1;
         enemy.body.setVelocityX(enemy.moveSpeed * enemy.patrolDirection);
         enemy.hitFlash = false;
+        enemy.alpha = 1;
     }
 }
 
@@ -949,6 +1015,14 @@ function updateInput() {
 }
 
 function updateEnemies(delta) {
+    // 获取摄像机位置
+    const scene = game.scene.scenes[0];
+    if (!scene || !scene.cameras || !scene.cameras.main) return;
+    
+    const camera = scene.cameras.main;
+    const cameraLeft = camera.scrollX;
+    const cameraRight = camera.scrollX + 800;
+    
     enemies.getChildren().forEach(enemy => {
         if (!enemy.active) return;
         
@@ -968,9 +1042,9 @@ function updateEnemies(delta) {
         );
         
         // 检测玩家是否在视线范围内
-        const sightRange = 200;
+        const sightRange = 250;
         
-        if (distanceToPlayer < sightRange && Math.abs(enemy.y - player.y) < 50) {
+        if (distanceToPlayer < sightRange && Math.abs(enemy.y - player.y) < 60) {
             // 看到玩家，开始追踪
             enemy.chasing = true;
             
@@ -985,11 +1059,11 @@ function updateEnemies(delta) {
             // 巡逻
             enemy.chasing = false;
             
-            // 边界检测
+            // 边界检测（相对于世界边界）
             if (enemy.x < 50) {
                 enemy.patrolDirection = 1;
                 enemy.facing = 1;
-            } else if (enemy.x > 750) {
+            } else if (enemy.x > WORLD_WIDTH - 50) {
                 enemy.patrolDirection = -1;
                 enemy.facing = -1;
             }
@@ -997,8 +1071,9 @@ function updateEnemies(delta) {
             enemy.body.setVelocityX(enemy.moveSpeed * enemy.patrolDirection);
         }
         
-        // 离开屏幕销毁
-        if (enemy.x < -100 || enemy.x > 900) {
+        // 离开摄像机视野过远销毁（左边或右边超出太多）
+        const destroyDistance = 600;
+        if (enemy.x < cameraLeft - destroyDistance || enemy.x > cameraRight + destroyDistance) {
             enemy.setActive(false);
             enemy.setVisible(false);
         }
@@ -1006,6 +1081,10 @@ function updateEnemies(delta) {
 }
 
 function updateBullets(delta) {
+    // 获取摄像机位置
+    const scene = game.scene.scenes[0];
+    const camera = scene && scene.cameras ? scene.cameras.main : null;
+    
     bullets.getChildren().forEach(bullet => {
         if (!bullet.active) return;
         
@@ -1018,10 +1097,16 @@ function updateBullets(delta) {
             bullet.setVisible(false);
         }
         
-        // 超出屏幕销毁
-        if (bullet.x < -50 || bullet.x > 850 || bullet.y < -50 || bullet.y > 650) {
-            bullet.setActive(false);
-            bullet.setVisible(false);
+        // 超出摄像机视野销毁
+        if (camera) {
+            const cameraLeft = camera.scrollX - 100;
+            const cameraRight = camera.scrollX + 900;
+            
+            if (bullet.x < cameraLeft || bullet.x > cameraRight || 
+                bullet.y < -50 || bullet.y > WORLD_HEIGHT + 50) {
+                bullet.setActive(false);
+                bullet.setVisible(false);
+            }
         }
     });
 }
